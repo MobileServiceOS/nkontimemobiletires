@@ -100,8 +100,22 @@ objects before writing, and the `hydrate*` helpers parse them back. Live
 documents were written that way by every previous build. Writing raw nested
 maps produces documents the deployed app cannot read.
 
-**Collection names are fixed:** `nk_jobs`, `nk_inventory`, `nk_expenses`, and
-the single `nk_settings/main` document.
+**Collection names are fixed:** `nk_jobs`, `nk_inventory`, `nk_expenses`, the
+single `nk_settings/main` document, and `nk_customers`.
+
+**`nk_customers` needs a Firestore rule.** It is newer than the other four, so
+rules written before it exists will deny it. The app degrades gracefully —
+jobs, stock, expenses and settings still sync, and the console names what was
+refused — but customer notes, tags and gate codes will not persist across
+devices until a rule is added, alongside the existing ones:
+
+```
+match /nk_customers/{doc} {
+  allow read, write: if <the same condition your other nk_* collections use>;
+}
+```
+
+Everything else about a customer is derived from jobs and needs no rule.
 
 **Local-first ordering.** Every mutation lands in React state and localStorage
 first; Firestore is an overlay. Sync failures are logged and swallowed on
