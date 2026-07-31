@@ -1,0 +1,76 @@
+// src/config/seedInventory.ts
+// ═══════════════════════════════════════════════════════════════════
+//  One-time inventory seed — the stock count taken when the tracker was
+//  first set up. Merged into whatever the device already has (never
+//  replacing it) by the seed effect in App.tsx, which flags itself done
+//  in localStorage under NK_SEED_KEY so it runs exactly once per device.
+// ═══════════════════════════════════════════════════════════════════
+
+import type { InventoryItem } from '@/types';
+
+export const NK_SEED_KEY = 'nk_seed_inv_v2';
+
+export const NK_SEED_INVENTORY: Partial<InventoryItem>[] = [
+  {"id":"inv_1778550957722_000","size":"185/55R15","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957723_001","size":"195/60R14","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957724_002","size":"225/60R16","brand":"","model":"","condition":"Used","qty":5,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957725_003","size":"205/55R16","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957726_004","size":"205/55R15","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957727_005","size":"205/60R15","brand":"","model":"","condition":"Used","qty":4,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957728_006","size":"225/40R18","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"Truck","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957729_007","size":"235/50R18","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957730_008","size":"225/50R17","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957731_009","size":"225/50R18","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"Truck","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957732_010","size":"225/45R17","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957733_011","size":"225/45R19","brand":"","model":"","condition":"New","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957734_012","size":"225/45R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"Truck","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957735_013","size":"235/70R16","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957736_014","size":"225/60R17","brand":"","model":"","condition":"Used","qty":3,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957737_015","size":"225/50R16","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957738_016","size":"235/40R19","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957739_017","size":"255/35R20","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957740_018","size":"295/25R20","brand":"","model":"","condition":"New","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957741_019","size":"325/30R23","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957742_020","size":"245/45R20","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957743_021","size":"265/35R21","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957744_022","size":"235/40R18","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957745_023","size":"265/65R18","brand":"","model":"","condition":"Used","qty":3,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957746_024","size":"225/65R17","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"Truck","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957747_025","size":"215/55R17","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957748_026","size":"215/65R17","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957749_027","size":"235/65R17","brand":"","model":"","condition":"Used","qty":3,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957750_028","size":"255/45R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957751_029","size":"245/40R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957752_030","size":"245/50R19","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957753_031","size":"255/55R20","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957754_032","size":"255/45R20","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957755_033","size":"285/40R20","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957756_034","size":"245/50R20","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957757_035","size":"225/60R18","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957758_036","size":"245/40R18","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957759_037","size":"225/55R18","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957760_038","size":"305/30R20","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957761_039","size":"315/35R21","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957762_040","size":"255/35R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957763_041","size":"235/55R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957764_042","size":"235/50R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957765_043","size":"235/55R17","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957766_044","size":"215/55R16","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957767_045","size":"245/45R18","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957768_046","size":"315/30R21","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957769_047","size":"275/45R21","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957770_048","size":"245/40R21","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957771_049","size":"275/40R21","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957772_050","size":"285/35R21","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957773_051","size":"285/35R23","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957774_052","size":"275/30R21","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957775_053","size":"275/40R22","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957776_054","size":"285/45R22","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957777_055","size":"285/30R22","brand":"","model":"","condition":"Used","qty":2,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957778_056","size":"275/35R22","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957779_057","size":"235/60R18","brand":"","model":"","condition":"Used","qty":3,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957780_058","size":"235/45R18","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957781_059","size":"225/45R18","brand":"","model":"","condition":"Used","qty":0,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957782_060","size":"245/45R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+  {"id":"inv_1778550957783_061","size":"255/60R19","brand":"","model":"","condition":"Used","qty":1,"cost":0,"sellPrice":0,"notes":"","location":"","treadDepth":"","dotCode":"","createdAt":1778550957722},
+];

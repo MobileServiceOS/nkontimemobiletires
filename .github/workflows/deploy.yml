@@ -1,0 +1,53 @@
+name: Deploy to GitHub Pages
+
+# The app used to be a single committed index.html that Pages served straight
+# from the repo root. It is now a Vite build, so Pages has to serve dist/ —
+# which means this workflow, and the repo's Pages "Source" set to
+# "GitHub Actions" (Settings → Pages).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two deploys at once, but let a newer commit supersede a queued
+# one rather than cancelling a deploy that is already mid-flight.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Typecheck runs as part of `npm run build` (tsc --noEmit && vite build),
+      # so a type error fails the deploy instead of shipping.
+      - run: npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
