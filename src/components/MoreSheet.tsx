@@ -28,6 +28,7 @@ interface Item {
 
 export function MoreSheet({ onClose, onPick, showFinancials }: Props) {
   const items: Item[] = [
+    { id: 'insights', label: 'Insights', icon: '📈', hint: 'Trends, margins and cash flow', visible: showFinancials },
     { id: 'expenses', label: 'Expenses', icon: '💵', hint: 'One-off spending', visible: showFinancials },
     { id: 'payouts', label: 'Payouts', icon: '💰', hint: 'Weekly take-home after overhead', visible: showFinancials },
     { id: 'settings', label: 'Settings', icon: '⚙️', hint: 'Pricing rules, business, data export', visible: true },

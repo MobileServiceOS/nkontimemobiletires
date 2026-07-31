@@ -44,6 +44,7 @@ import { Customers } from '@/pages/Customers';
 import { Dashboard } from '@/pages/Dashboard';
 import { Expenses } from '@/pages/Expenses';
 import { History } from '@/pages/History';
+import { Insights } from '@/pages/Insights';
 import { Inventory } from '@/pages/Inventory';
 import { Payouts } from '@/pages/Payouts';
 import { Settings } from '@/pages/Settings';
@@ -453,6 +454,7 @@ export function App() {
         {tab === 'customerProfile' && !activeCustomer && (
           <Customers customers={customers} onOpen={openCustomer} />
         )}
+        {tab === 'insights' && <Insights jobs={jobs} expenses={expenses} settings={settings} />}
         {tab === 'expenses' && <Expenses expenses={expenses} setExpenses={setExpenses} toast={toast} />}
         {tab === 'payouts' && <Payouts jobs={jobs} settings={settings} />}
         {tab === 'settings' && (

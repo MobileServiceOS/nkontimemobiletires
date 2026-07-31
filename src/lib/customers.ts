@@ -27,7 +27,7 @@ import {
   deriveCustomerStatus, deriveVipTier, mode,
 } from '@/lib/customerInsights';
 import { TODAY, r2 } from '@/lib/format';
-import { isStatusCancelled } from '@/lib/jobStatus';
+import { isStatusActive } from '@/lib/jobStatus';
 import { normalizePhone } from '@/lib/phone';
 import { jobGrossProfit } from '@/lib/pricing';
 import type { Customer, CustomerOverride, Job, Settings } from '@/types';
@@ -51,9 +51,9 @@ const daysBetween = (a: string, b: string): number => {
 /**
  * Build the customer directory.
  *
- * Cancelled jobs are excluded from money and counts — they were never
- * revenue — but a customer whose only job was cancelled still appears,
- * because they are someone who called.
+ * Cancelled and scheduled jobs are excluded from money and counts — one
+ * was never revenue, the other has not happened. A customer whose only
+ * job is either still appears: they are someone who called.
  */
 export function deriveCustomers(
   jobs: readonly Job[],
@@ -78,7 +78,7 @@ export function deriveCustomers(
     // Newest first — the most recent job is the best source for the
     // customer's current name, phone spelling, and vehicle.
     const sorted = all.slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-    const counted = sorted.filter((j) => !isStatusCancelled(j.status));
+    const counted = sorted.filter((j) => isStatusActive(j.status));
     const latest = sorted[0];
     const ov = overrideById.get(id);
 

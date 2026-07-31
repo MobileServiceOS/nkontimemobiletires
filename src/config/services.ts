@@ -53,7 +53,11 @@ export const SOURCE_QUICK = [
   { label: 'Other', icon: '⋯' },
 ];
 
-export const STATUS_OPTIONS = ['Paid', 'Pending Payment', 'Unpaid', 'Completed', 'Cancelled'];
+/** 'Scheduled' is a booking — work not yet done. It is the one status
+ *  excluded from every revenue total (see lib/jobStatus). */
+export const STATUS_OPTIONS = [
+  'Scheduled', 'Paid', 'Pending Payment', 'Unpaid', 'Completed', 'Cancelled',
+];
 
 /** Compact labels for the tight chip rows on the dashboard. */
 const SERVICE_SHORTNAMES: Record<string, string> = {

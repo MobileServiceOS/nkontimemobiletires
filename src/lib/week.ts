@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { r2 } from '@/lib/format';
-import { isStatusCancelled } from '@/lib/jobStatus';
+import { isStatusActive } from '@/lib/jobStatus';
 import { jobDirectCost, monthlyFixed } from '@/lib/pricing';
 import type { Job, Settings } from '@/types';
 
@@ -102,10 +102,11 @@ export interface WeekSummary {
   fixed: number;
 }
 
-/** Week roll-up. Cancelled jobs are excluded — they were never money. */
+/** Week roll-up. Cancelled AND scheduled jobs are excluded — one was
+ *  never money, the other is not money yet. */
 export function weekSummary(weekJobs: Job[], s: Partial<Settings>): WeekSummary {
   const all = Array.isArray(weekJobs) ? weekJobs : [];
-  const jobs = all.filter((j) => !isStatusCancelled(j.status));
+  const jobs = all.filter((j) => isStatusActive(j.status));
   const revenue = r2(jobs.reduce((t, j) => t + Number(j.revenue || 0), 0));
   const directCosts = r2(jobs.reduce((t, j) => t + jobDirectCost(j, s), 0));
   const grossProfit = r2(revenue - directCosts);
@@ -128,7 +129,7 @@ export interface MonthSummary {
 /** Month roll-up, with costs itemized and fixed overhead subtracted. */
 export function monthSummary(monthJobs: Job[], s: Partial<Settings>): MonthSummary {
   const all = Array.isArray(monthJobs) ? monthJobs : [];
-  const jobs = all.filter((j) => !isStatusCancelled(j.status));
+  const jobs = all.filter((j) => isStatusActive(j.status));
   const revenue = r2(jobs.reduce((t, j) => t + Number(j.revenue || 0), 0));
   const tireCosts = r2(jobs.reduce((t, j) => t + Number(j.tireCost || 0), 0));
   const miscCosts = r2(jobs.reduce((t, j) => t + Number(j.miscCost || 0), 0));

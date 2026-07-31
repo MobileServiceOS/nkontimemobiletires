@@ -108,6 +108,8 @@ export function computeSizeDemand(
   const cutoff = windowDays === 'all' ? -Infinity : now.getTime() - windowDays * 86_400_000;
 
   for (const j of jobs) {
+    // Cancelled only — a SCHEDULED job is excluded from revenue but is
+    // very much demand: those tires need to be on the van on the day.
     if (isStatusCancelled(j.status)) continue;
     const size = sizeKey(j.tireSize || '');
     if (!size) continue;
