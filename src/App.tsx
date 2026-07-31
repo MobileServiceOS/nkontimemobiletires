@@ -29,6 +29,7 @@ import {
 } from '@/lib/firebase';
 import { mergeBulkInventory } from '@/lib/inventoryBulk';
 import { restoreInventoryDeduction } from '@/lib/inventoryPlan';
+import { isStatusCancelled } from '@/lib/jobStatus';
 import { sendInvoice } from '@/lib/invoice';
 import { migrateOldJobs } from '@/lib/migrate';
 import { openReviewSMS } from '@/lib/review';
@@ -237,8 +238,20 @@ export function App() {
     setJobs((prev) => {
       const i = prev.findIndex((j) => j.id === job.id);
       const arr = prev.slice();
-      if (i >= 0) arr[i] = job;
-      else arr.push(job);
+      if (i >= 0) {
+        // Cancelling an existing job returns whatever tires it consumed —
+        // the same refund deleting it performs. Without this, a job that is
+        // cancelled rather than deleted leaves its stock permanently
+        // deducted, and the van's count drifts below what is on it.
+        const wasActive = !isStatusCancelled(arr[i].status);
+        if (wasActive && isStatusCancelled(job.status) && arr[i].inventoryDeductions) {
+          restoreInventoryDeduction(arr[i].inventoryDeductions, setInventory);
+          job = { ...job, inventoryDeductions: null, inventoryDeducted: false };
+        }
+        arr[i] = job;
+      } else {
+        arr.push(job);
+      }
       return arr;
     });
     if (job.tireSize) {
@@ -348,7 +361,9 @@ export function App() {
             onReview={onReview}
           />
         )}
-        {tab === 'inventory' && <Inventory inventory={inventory} setInventory={setInventory} toast={toast} />}
+        {tab === 'inventory' && (
+          <Inventory inventory={inventory} setInventory={setInventory} jobs={jobs} toast={toast} />
+        )}
         {tab === 'expenses' && <Expenses expenses={expenses} setExpenses={setExpenses} toast={toast} />}
         {tab === 'payouts' && <Payouts jobs={jobs} settings={settings} />}
         {tab === 'settings' && (

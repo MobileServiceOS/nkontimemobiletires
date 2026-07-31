@@ -14,7 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { TODAY, uid } from '@/lib/format';
-import type { InventoryDeduction, InventoryItem, Job, TireSource } from '@/types';
+import type { InventoryDeduction, InventoryItem, Job, ReservedSlot, TireSource } from '@/types';
 
 const TIRE_SOURCES: TireSource[] = ['Inventory', 'Bought for this job', 'Customer supplied'];
 
@@ -79,6 +79,22 @@ export function sanitizeInvItem(input: unknown): InventoryItem {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const rawCond = String(i.condition || '').toLowerCase();
   const condition = rawCond === 'used' ? 'Used' : 'New';
+
+  // Reservations arrive as a JSON string from Firestore (fbSet flattens
+  // nested values) and as a live array from local state.
+  let reservations = parseMaybeJson(i.reservations);
+  if (!Array.isArray(reservations)) reservations = null;
+  const slots = (reservations as ReservedSlot[] | null)
+    ?.filter((r) => r && Number(r.qty) > 0)
+    .map((r) => ({
+      id: String(r.id || uid()),
+      qty: Number(r.qty),
+      ...(r.label ? { label: String(r.label) } : {}),
+      createdAt: String(r.createdAt || new Date().toISOString()),
+    }));
+
+  const rp = Number(i.reorderPoint);
+
   return {
     id: String(i.id || uid()),
     size: String(i.size || ''),
@@ -95,5 +111,9 @@ export function sanitizeInvItem(input: unknown): InventoryItem {
     treadDepth: String(i.treadDepth || ''),
     dotCode: String(i.dotCode || ''),
     createdAt: Number(i.createdAt || Date.now()),
+    // Left undefined rather than defaulted, so an untouched row does not
+    // start writing a reorderPoint field to every document.
+    ...(Number.isFinite(rp) && rp >= 0 ? { reorderPoint: rp } : {}),
+    ...(slots && slots.length ? { reservations: slots } : {}),
   };
 }

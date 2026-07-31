@@ -7,14 +7,24 @@
 //  that quietly swallows bad lines leaves stock wrong in a way nobody
 //  notices until a job cannot be filled.
 //
-//  Both input formats are accepted (full CSV, or "225/65R17 used 2") —
-//  see lib/inventoryBulk for the parsing rules.
+//  Three input shapes are accepted, because operators produce all three:
+//    · CSV       — columns exported from a spreadsheet
+//    · Shorthand — "225/65R17 used 2", typed while counting
+//    · Notes     — free text pasted from Notes or a text message,
+//                  "245/40R18 used 2 @$95" (ported from MSOS)
+//
+//  CSV and shorthand share a parser (lib/inventoryBulk); the notes mode
+//  uses lib/inventoryNotesParser. Both emit the same ParsedRow, so the
+//  preview and import path below is identical for all three.
 // ═══════════════════════════════════════════════════════════════════
 
 import { useState, type CSSProperties } from 'react';
 import { haptic } from '@/lib/format';
 import { mergeBulkInventory, parseBulkInventoryCSV, type ParseResult } from '@/lib/inventoryBulk';
+import { parseInventoryNotes } from '@/lib/inventoryNotesParser';
 import type { InventoryItem, Toast } from '@/types';
+
+type Mode = 'csv' | 'notes';
 
 interface Props {
   open: boolean;
@@ -26,6 +36,9 @@ interface Props {
 
 const EXAMPLE =
   '275/55R20, Michelin, Used, 2, 65, 140, Van, Good tread\n225/60R17, Goodyear, New, 4, 95, 170, Storage, New set';
+
+const NOTES_EXAMPLE =
+  '225/65R17 x5 $80\n245/40R18 used 2 @$95\n275/35R20 Michelin 1 new $120\n235/65R16';
 
 const overlay: CSSProperties = {
   position: 'fixed', inset: 0, background: 'rgba(0,0,0,.7)', zIndex: 9998,
@@ -55,6 +68,7 @@ const lbl: CSSProperties = {
 
 export function BulkUploadModal({ open, onClose, inventory, setInventory, toast }: Props) {
   const [text, setText] = useState('');
+  const [mode, setMode] = useState<Mode>('csv');
   const [parsed, setParsed] = useState<ParseResult | null>(null);
 
   if (!open) return null;
@@ -63,7 +77,12 @@ export function BulkUploadModal({ open, onClose, inventory, setInventory, toast 
   const errorCount = parsed ? parsed.rows.length - validCount : 0;
 
   const doParse = () => {
-    const result = parseBulkInventoryCSV(text);
+    const result: ParseResult = mode === 'notes'
+      ? (() => {
+          const rows = parseInventoryNotes(text);
+          return { rows, errors: rows.filter((r) => !r.ok).map((r) => `Row ${r.rowNum}: ${r.errorMsg}`) };
+        })()
+      : parseBulkInventoryCSV(text);
     setParsed(result);
     if (result.rows.length === 0) toast?.('No rows found', 'err');
   };
@@ -92,12 +111,37 @@ export function BulkUploadModal({ open, onClose, inventory, setInventory, toast 
         <div style={body}>
           {!parsed && (
             <div>
-              <div style={{ fontSize: 13, color: 'var(--t2)', lineHeight: 1.5, marginBottom: 10 }}>
-                Paste one tire per line. Either format works:<br />
-                <strong style={{ color: 'var(--t1)' }}>• CSV:</strong> tireSize, brand, condition, quantity, cost, sellingPrice, location, notes<br />
-                <strong style={{ color: 'var(--t1)' }}>• Quick:</strong> &quot;225/65R17 used 2&quot; or &quot;225/65R17 new 1 truck&quot;<br />
-                Duplicates (same size + brand + condition + location) will be merged.
+              <div className="chip-row" style={{ marginBottom: 10 }}>
+                {([['csv', 'CSV / quick'], ['notes', 'Pasted notes']] as [Mode, string][]).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`chip${mode === m ? ' active' : ''}`}
+                    onClick={() => setMode(m)}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
+
+              <div style={{ fontSize: 13, color: 'var(--t2)', lineHeight: 1.5, marginBottom: 10 }}>
+                {mode === 'csv' ? (
+                  <>
+                    Paste one tire per line. Either format works:<br />
+                    <strong style={{ color: 'var(--t1)' }}>• CSV:</strong> tireSize, brand, condition, quantity, cost, sellingPrice, location, notes<br />
+                    <strong style={{ color: 'var(--t1)' }}>• Quick:</strong> &quot;225/65R17 used 2&quot; or &quot;225/65R17 new 1 truck&quot;<br />
+                    Duplicates (same size + brand + condition + location) will be merged.
+                  </>
+                ) : (
+                  <>
+                    Paste straight from Notes or a text message — no formatting needed.
+                    Sizes, quantities, costs and new/used are read out of the text.
+                    A line with a size but no quantity counts as one.
+                    Lines with no size are flagged, not dropped.
+                  </>
+                )}
+              </div>
+
               <div
                 style={{
                   padding: '10px 12px', background: 'var(--s3)', border: '1px solid var(--border2)',
@@ -105,14 +149,17 @@ export function BulkUploadModal({ open, onClose, inventory, setInventory, toast 
                   color: 'var(--t3)', marginBottom: 10, whiteSpace: 'pre-wrap',
                 }}
               >
-                {EXAMPLE}
+                {mode === 'csv' ? EXAMPLE : NOTES_EXAMPLE}
               </div>
-              <label style={lbl}>CSV-style rows</label>
+
+              <label style={lbl}>{mode === 'csv' ? 'CSV-style rows' : 'Pasted notes'}</label>
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={9}
-                placeholder="275/55R20, Michelin, Used, 2, 65, 140, Van, Good tread"
+                placeholder={mode === 'csv'
+                  ? '275/55R20, Michelin, Used, 2, 65, 140, Van, Good tread'
+                  : '225/65R17 x5 $80'}
                 style={{
                   width: '100%', border: '1px solid var(--border)', background: 'var(--s3)',
                   color: 'var(--t1)', borderRadius: 8, padding: '10px 12px',

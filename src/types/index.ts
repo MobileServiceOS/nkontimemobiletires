@@ -10,6 +10,17 @@
 //  it is sanitized on save.
 // ═══════════════════════════════════════════════════════════════════
 
+/** Part of an item's qty earmarked for upcoming work. `availableQty` is
+ *  derived as qty − sum(reservations), so a reserved tire still shows in
+ *  stock but cannot be promised to a second customer. */
+export interface ReservedSlot {
+  id: string;
+  qty: number;
+  /** Free-text note — usually the customer or job it is held for. */
+  label?: string;
+  createdAt: string;
+}
+
 /** A tire size / condition line in the stock list. */
 export interface InventoryItem {
   id: string;
@@ -26,6 +37,11 @@ export interface InventoryItem {
   treadDepth: string;
   dotCode: string;
   createdAt: number;
+  /** Restock threshold — at or below this, the size is flagged to reorder.
+   *  Defaults to 1 when unset. */
+  reorderPoint?: number;
+  /** Qty held for upcoming work. Absent when nothing is reserved. */
+  reservations?: ReservedSlot[];
 }
 
 /** One step of an inventory draw-down recorded on a job, so deleting the
