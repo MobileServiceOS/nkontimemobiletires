@@ -10,6 +10,7 @@
 import { useState } from 'react';
 import { GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup, type User } from 'firebase/auth';
 import { BUSINESS, LOGO_SRC } from '@/config/business';
+import { authErrorMessage } from '@/lib/authErrors';
 import { auth } from '@/lib/firebase';
 
 interface Props {
@@ -32,7 +33,7 @@ export function AuthScreen({ onAuth }: Props) {
       const c = await signInWithEmailAndPassword(a, email, pass);
       onAuth(c.user);
     } catch (e) {
-      setErr((e as Error).message || 'Auth failed.');
+      setErr(authErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -41,11 +42,13 @@ export function AuthScreen({ onAuth }: Props) {
   const google = async () => {
     const a = auth();
     if (!a) { setErr('Sign-in is unavailable — check your connection.'); return; }
+    setErr('');
     try {
       const c = await signInWithPopup(a, new GoogleAuthProvider());
       onAuth(c.user);
     } catch (e) {
-      setErr((e as Error).message);
+      // Closing the popup yourself is not a failure — say nothing.
+      setErr(authErrorMessage(e));
     }
   };
 
