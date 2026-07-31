@@ -153,7 +153,7 @@ export function Customers({ customers, onOpen }: Props) {
               const due = isDueForContact(c);
               return (
                 <div key={c.id} className="job-row card-anim press-scale" style={{ cursor: 'pointer' }} onClick={() => onOpen(c.id)}>
-                  <div className="job-icon">{c.jobCount > 1 ? '🔁' : '👤'}</div>
+                  <div className="job-icon">{c.jobCount > 1 ? '🔁' : c.jobCount === 0 ? '📅' : '👤'}</div>
                   <div className="job-main">
                     <div className="job-title">
                       {c.name}
@@ -169,9 +169,18 @@ export function Customers({ customers, onOpen }: Props) {
                       {c.usualTireSize ? ` · ${c.usualTireSize}` : ''}
                     </div>
                     <div style={{ marginTop: 7, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="pill gray">{c.jobCount} job{c.jobCount === 1 ? '' : 's'}</span>
+                      {/* Someone with only a booking has no history to
+                          report — say "booked", not "0 jobs". */}
+                      {c.jobCount > 0 && (
+                        <span className="pill gray">{c.jobCount} job{c.jobCount === 1 ? '' : 's'}</span>
+                      )}
+                      {c.scheduledCount > 0 && (
+                        <span className="pill" style={{ background: 'var(--blue-dim)', color: 'var(--blue)' }}>
+                          {c.scheduledCount} booked
+                        </span>
+                      )}
                       {due && <span className="pill gold">Due a call</span>}
-                      {c.status === 'Inactive' && <span className="pill red">Inactive</span>}
+                      {c.jobCount > 0 && c.status === 'Inactive' && <span className="pill red">Inactive</span>}
                       {c.tags.map((t) => <span key={t} className="pill gray">{t}</span>)}
                     </div>
                   </div>

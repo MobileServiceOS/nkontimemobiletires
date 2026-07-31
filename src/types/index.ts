@@ -261,10 +261,13 @@ export interface Customer {
   tpmsNotes?: string;
   preferredPaymentMethod?: string;
 
+  /** Completed work only — excludes bookings and cancellations. */
   jobCount: number;
+  /** Bookings not yet worked. */
+  scheduledCount: number;
   lifetimeRevenue: number;
   lifetimeProfit: number;
-  /** ISO dates, YYYY-MM-DD. */
+  /** ISO dates, YYYY-MM-DD. Empty when they have never been serviced. */
   firstJobAt: string;
   lastJobAt: string;
   /** Days since the last job; Infinity when there are none. */

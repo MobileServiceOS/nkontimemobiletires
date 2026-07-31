@@ -27,7 +27,7 @@ import {
   deriveCustomerStatus, deriveVipTier, mode,
 } from '@/lib/customerInsights';
 import { TODAY, r2 } from '@/lib/format';
-import { isStatusActive } from '@/lib/jobStatus';
+import { isStatusActive, isStatusScheduled } from '@/lib/jobStatus';
 import { normalizePhone } from '@/lib/phone';
 import { jobGrossProfit } from '@/lib/pricing';
 import type { Customer, CustomerOverride, Job, Settings } from '@/types';
@@ -88,9 +88,13 @@ export function deriveCustomers(
     const lifetimeRevenue = r2(counted.reduce((t, j) => t + Number(j.revenue || 0), 0));
     const lifetimeProfit = r2(counted.reduce((t, j) => t + jobGrossProfit(j, settings), 0));
 
+    // Dates come from COMPLETED work only. Falling back to the newest job
+    // of any kind would let a booking dated next month read as "last
+    // seen", sorting someone who has never been serviced above every
+    // real customer.
     const dates = counted.map((j) => j.date).filter(Boolean).sort();
-    const firstJobAt = dates[0] || latest.date || '';
-    const lastJobAt = dates[dates.length - 1] || latest.date || '';
+    const firstJobAt = dates[0] || '';
+    const lastJobAt = dates[dates.length - 1] || '';
 
     // Average gap across the whole span rather than a mean of gaps —
     // same number, and it does not blow up on same-day repeat visits.
@@ -117,6 +121,7 @@ export function deriveCustomers(
       preferredPaymentMethod: ov?.preferredPaymentMethod,
 
       jobCount: counted.length,
+      scheduledCount: sorted.filter((j) => isStatusScheduled(j.status)).length,
       lifetimeRevenue,
       lifetimeProfit,
       firstJobAt,
@@ -136,7 +141,9 @@ export function deriveCustomers(
     });
   }
 
-  // Most recent first — who was just serviced is the common question.
+  // Most recently serviced first. Customers with no completed work have
+  // an empty lastJobAt and so sort to the end, which is right: a booking
+  // is not a relationship yet.
   return out.sort((a, b) => b.lastJobAt.localeCompare(a.lastJobAt));
 }
 

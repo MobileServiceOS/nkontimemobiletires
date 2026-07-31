@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { Header } from '@/components/Header';
+import { Banners } from '@/components/Banners';
 import { MoreSheet } from '@/components/MoreSheet';
 import { ToastHost, type ToastMessage } from '@/components/ToastHost';
 import { BUSINESS, LOGO_SRC } from '@/config/business';
@@ -502,6 +503,7 @@ export function App() {
         />
       )}
 
+      <Banners />
       <ToastHost toasts={toasts} />
     </div>
   );

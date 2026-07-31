@@ -63,11 +63,35 @@ src/
 │   ├── invoice.ts        customer-facing PDF (jsPDF, lazily imported)
 │   ├── review.ts         Google review request SMS
 │   └── migrate.ts        pull jobs from older localStorage namespaces
+│   ├── customers.ts      customer records DERIVED from job history
+│   ├── customerInsights.ts  VIP tiers, active/inactive, mode helpers
+│   ├── phone.ts          US phone normalization — the customer key
+│   ├── searchCustomers.ts   ranked directory search
+│   ├── insights.ts       trends, margins, aging, repeat rate
+│   ├── cashflow.ts       forward monthly run rate
+│   ├── schedule.ts       today / upcoming / overdue bookings
+│   ├── inventoryIntel.ts    reorder, fast movers, dead stock
+│   ├── inventoryHealth.ts   critical / low / dead / healthy
+│   ├── inventoryFilters.ts  smart chips over existing text
+│   ├── inventoryReservations.ts  hold stock for booked work
+│   ├── inventoryConsolidate.ts   merge duplicate size rows
+│   ├── inventoryRestock.ts       record arrivals
+│   ├── inventoryNotesParser.ts   import free-text stock notes
+│   └── pwa.ts            service worker registration + update prompts
 ├── components/           shared UI (QuickQuote, CityInput, MoneyInput, …)
 ├── pages/                one file per tab
 ├── types/index.ts        domain model
 └── styles/app.css        design tokens + all component styles
+
+public/sw.js              offline shell — see the header comment before editing
 ```
+
+## Navigation
+
+Six primary destinations (Home, History, Add, People, Stock, More) plus a
+More sheet holding Insights, Expenses, Payouts and Settings. The nav grid is
+six columns; a seventh button drops tap targets below the 44pt minimum on a
+small phone, so anything further goes in the sheet.
 
 ### Things worth knowing before changing them
 
@@ -90,3 +114,19 @@ job and a $90 one. See `src/lib/pricing.ts`.
 
 **`SERVICE_KEYS` strings are identifiers, not copy.** Every saved per-service
 pricing rule is keyed by the exact string. Renaming one orphans its rule.
+
+**Customers are derived, never stored.** `lib/customers` assembles them from
+job history on every change. Only the operator-entered half — notes, tags,
+gate codes, preferred payment — lives in `nk_customers`. Do not add a rollup
+field; it would immediately be able to disagree with the jobs it came from.
+
+**`isStatusActive` is the single money filter.** It excludes Cancelled *and*
+Scheduled. A booking is not revenue. Every roll-up (week, month, customer
+lifetime, dashboard, insights) filters on that one predicate so the exclusion
+cannot be forgotten at one call site. Inventory demand deliberately does not —
+a booked job's tires still need to be on the van.
+
+**The service worker's `__BUILD_ID__` stamp is load-bearing.** The worker
+purges caches that do not match its `VERSION`, but browsers only install a new
+worker when `sw.js` bytes change. The Vite plugin stamps a fresh id each build;
+without it, an installed PWA stays pinned to whatever shell it first cached.

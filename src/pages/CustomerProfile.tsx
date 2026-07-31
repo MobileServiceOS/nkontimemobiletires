@@ -135,15 +135,19 @@ export function CustomerProfile({ customer: c, settings, onBack, onSaveOverride,
             <div style={kpiLabel}>Visits</div>
             <div style={{ ...kpiNum, color: 'var(--t1)' }}>{c.jobCount}</div>
             <div style={{ fontSize: 9, color: 'var(--t3)' }}>
-              {c.avgDaysBetweenJobs != null ? `~${c.avgDaysBetweenJobs}d apart` : 'first visit'}
+              {c.avgDaysBetweenJobs != null
+                ? `~${c.avgDaysBetweenJobs}d apart`
+                : c.scheduledCount > 0 && c.jobCount === 0
+                  ? `${c.scheduledCount} booked`
+                  : 'first visit'}
             </div>
           </div>
           <div style={kpiBox}>
             <div style={kpiLabel}>Last seen</div>
-            <div style={{ ...kpiNum, color: c.status === 'Inactive' ? 'var(--red)' : 'var(--t1)' }}>
+            <div style={{ ...kpiNum, color: c.jobCount > 0 && c.status === 'Inactive' ? 'var(--red)' : 'var(--t1)' }}>
               {Number.isFinite(c.daysSinceLastJob) ? `${c.daysSinceLastJob}d` : '—'}
             </div>
-            <div style={{ fontSize: 9, color: 'var(--t3)' }}>{c.lastJobAt || ''}</div>
+            <div style={{ fontSize: 9, color: 'var(--t3)' }}>{c.lastJobAt || 'not yet serviced'}</div>
           </div>
         </div>
 

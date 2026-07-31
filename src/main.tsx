@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/App';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { registerServiceWorker, setupInstallPrompt, watchServiceWorkerUpdates } from '@/lib/pwa';
 import '@/styles/app.css';
 
 /**
@@ -32,6 +33,12 @@ function installKeyboardScrollFix(): void {
 }
 
 installKeyboardScrollFix();
+
+// PWA: cache the shell so the app opens without signal, and surface a
+// waiting update rather than leaving an installed app on a stale build.
+registerServiceWorker();
+watchServiceWorkerUpdates();
+setupInstallPrompt();
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
