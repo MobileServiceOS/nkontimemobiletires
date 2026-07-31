@@ -17,6 +17,7 @@ export const KEYS = {
   sizes: 'nk-recent-sizes-v1',
   cities: 'nk-recent-cities-v1',
   calls: 'nk-calls-v1',
+  customers: 'nk-customers-v1',
 } as const;
 
 /** Marks the moment inventory/jobs were wiped locally, so the Firestore

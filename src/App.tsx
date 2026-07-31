@@ -18,14 +18,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { Header } from '@/components/Header';
+import { MoreSheet } from '@/components/MoreSheet';
 import { ToastHost, type ToastMessage } from '@/components/ToastHost';
 import { BUSINESS, LOGO_SRC } from '@/config/business';
 import { DEFAULT_SETTINGS, EMPTY_JOB } from '@/config/defaults';
 import { NK_SEED_INVENTORY, NK_SEED_KEY } from '@/config/seedInventory';
+import { deriveCustomers } from '@/lib/customers';
 import { TODAY, haptic } from '@/lib/format';
 import {
-  auth, db, docRef, expCol, fbBatch, fbDel, fbListen, fbSet, hydrateJobDoc, hydrateSettingsDoc,
-  invCol, isLocalUser, jobCol, settingDoc, type BatchOp,
+  auth, custCol, db, docRef, expCol, fbBatch, fbDel, fbListen, fbSet, hydrateJobDoc,
+  hydrateSettingsDoc, invCol, isLocalUser, jobCol, settingDoc, type BatchOp,
 } from '@/lib/firebase';
 import { mergeBulkInventory } from '@/lib/inventoryBulk';
 import { restoreInventoryDeduction } from '@/lib/inventoryPlan';
@@ -37,6 +39,8 @@ import { sanitizeInvItem, sanitizeJob } from '@/lib/sanitize';
 import { KEYS, WIPE_KEY, load, persist } from '@/lib/storage';
 import { AddJob } from '@/pages/AddJob';
 import { AuthScreen } from '@/pages/AuthScreen';
+import { CustomerProfile } from '@/pages/CustomerProfile';
+import { Customers } from '@/pages/Customers';
 import { Dashboard } from '@/pages/Dashboard';
 import { Expenses } from '@/pages/Expenses';
 import { History } from '@/pages/History';
@@ -44,18 +48,27 @@ import { Inventory } from '@/pages/Inventory';
 import { Payouts } from '@/pages/Payouts';
 import { Settings } from '@/pages/Settings';
 import type {
-  Expense, InventoryItem, Job, JobForm, QuotableJob, Settings as SettingsType, SyncStatus, TabId, ToastKind,
+  CustomerOverride, Expense, InventoryItem, Job, JobForm, QuotableJob,
+  Settings as SettingsType, SyncStatus, TabId, ToastKind,
 } from '@/types';
 
-const TABS: { id: TabId; label: string; ico: string }[] = [
+/**
+ * The six primary destinations. Everything reviewed after the fact —
+ * insights, expenses, payouts, settings — lives behind More, because the
+ * nav grid is six columns wide and a seventh drops tap targets below the
+ * 44pt minimum on a small phone.
+ */
+const TABS: { id: TabId | 'more'; label: string; ico: string }[] = [
   { id: 'dashboard', label: 'Home', ico: '🏠' },
-  { id: 'add', label: 'Add', ico: '＋' },
   { id: 'history', label: 'History', ico: '📋' },
+  { id: 'add', label: 'Add', ico: '＋' },
+  { id: 'customers', label: 'People', ico: '👤' },
   { id: 'inventory', label: 'Stock', ico: '🛞' },
-  { id: 'expenses', label: '$', ico: '💵' },
-  { id: 'payouts', label: 'Pay', ico: '💰' },
-  { id: 'settings', label: 'Settings', ico: '⚙️' },
+  { id: 'more', label: 'More', ico: '⋯' },
 ];
+
+/** Tabs reached from More still light up its nav button. */
+const MORE_TABS: TabId[] = ['insights', 'expenses', 'payouts', 'settings'];
 
 /** How long after a local wipe to ignore incoming Firestore snapshots, so
  *  the server's copy of just-deleted data does not immediately restore it. */
@@ -78,6 +91,11 @@ export function App() {
     return Array.isArray(stored) ? stored : [];
   });
   const [expenses, setExpenses] = useState<Expense[]>(() => load<Expense[]>(KEYS.expenses, []));
+  /** Only the operator-entered half of a customer. Everything else is
+   *  derived from jobs — see lib/customers. */
+  const [customerOverrides, setCustomerOverrides] = useState<CustomerOverride[]>(
+    () => load<CustomerOverride[]>(KEYS.customers, []),
+  );
 
   // ── UI ──────────────────────────────────────────────────────────
   const [tab, setTab] = useState<TabId>('dashboard');
@@ -85,6 +103,8 @@ export function App() {
   const [recentSizes, setRecentSizes] = useState<string[]>(() => load<string[]>(KEYS.sizes, []));
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [activeCustomerId, setActiveCustomerId] = useState<string | null>(null);
   const toastIdRef = useRef(0);
 
   const toast = useCallback((msg: string, kind?: ToastKind) => {
@@ -117,6 +137,7 @@ export function App() {
   useEffect(() => persist(KEYS.inventory, inventory), [inventory]);
   useEffect(() => persist(KEYS.expenses, expenses), [expenses]);
   useEffect(() => persist(KEYS.sizes, recentSizes), [recentSizes]);
+  useEffect(() => persist(KEYS.customers, customerOverrides), [customerOverrides]);
 
   // ── One-time stock seed ─────────────────────────────────────────
   // Merges the initial count in without clobbering anything already
@@ -154,9 +175,10 @@ export function App() {
     setSyncStatus('syncing');
     const unsubs: (() => void)[] = [];
     let received = 0;
-    // Four sources: jobs, inventory, expenses, settings. "Live" only once
-    // all four have reported, so the badge never claims a partial sync.
-    const checkConnected = () => { received++; if (received >= 4) setSyncStatus('connected'); };
+    // Five sources: jobs, inventory, expenses, customers, settings. "Live"
+    // only once all five have reported, so the badge never claims a
+    // partial sync.
+    const checkConnected = () => { received++; if (received >= 5) setSyncStatus('connected'); };
 
     const recentlyWiped = () => Date.now() - (Number(load(WIPE_KEY, 0)) || 0) < WIPE_GRACE_MS;
 
@@ -174,6 +196,11 @@ export function App() {
 
     unsubs.push(fbListen(expCol(), (docs) => {
       setExpenses(docs as unknown as Expense[]);
+      checkConnected();
+    }));
+
+    unsubs.push(fbListen(custCol(), (docs) => {
+      setCustomerOverrides(docs as unknown as CustomerOverride[]);
       checkConnected();
     }));
 
@@ -232,6 +259,49 @@ export function App() {
     }, 800);
     return () => clearTimeout(t);
   }, [expenses, user]);
+
+  useEffect(() => {
+    if (!user || isLocalUser(user) || !db()) return;
+    const t = setTimeout(() => {
+      const c = custCol();
+      if (!c) return;
+      const ops: BatchOp[] = customerOverrides.map((o) => ({
+        type: 'set', ref: docRef(c, o.id), data: o as unknown as Record<string, unknown>,
+      }));
+      fbBatch(ops);
+    }, 800);
+    return () => clearTimeout(t);
+  }, [customerOverrides, user]);
+
+  // ── Customers ───────────────────────────────────────────────────
+  // Assembled from job history on every change rather than stored, so a
+  // corrected name or phone on a job is reflected immediately and there
+  // is no rollup that can fall out of step with what was logged.
+  const customers = useMemo(
+    () => deriveCustomers(jobs, customerOverrides, settings),
+    [jobs, customerOverrides, settings],
+  );
+
+  const activeCustomer = useMemo(
+    () => (activeCustomerId ? customers.find((c) => c.id === activeCustomerId) ?? null : null),
+    [customers, activeCustomerId],
+  );
+
+  const openCustomer = useCallback((id: string) => {
+    setActiveCustomerId(id);
+    setTab('customerProfile');
+  }, []);
+
+  const saveCustomerOverride = useCallback((patch: CustomerOverride) => {
+    setCustomerOverrides((prev) => {
+      const i = prev.findIndex((o) => o.id === patch.id);
+      const arr = prev.slice();
+      if (i >= 0) arr[i] = { ...arr[i], ...patch };
+      else arr.push(patch);
+      return arr;
+    });
+    toast('Customer saved', 'ok');
+  }, [toast]);
 
   // ── Job operations ──────────────────────────────────────────────
   const saveJob = useCallback(async (job: Job) => {
@@ -348,6 +418,8 @@ export function App() {
             settings={settings}
             recentSizes={recentSizes}
             inventory={inventory}
+            customers={customers}
+            onOpenCustomer={openCustomer}
             toast={toast}
           />
         )}
@@ -364,6 +436,23 @@ export function App() {
         {tab === 'inventory' && (
           <Inventory inventory={inventory} setInventory={setInventory} jobs={jobs} toast={toast} />
         )}
+        {tab === 'customers' && <Customers customers={customers} onOpen={openCustomer} />}
+        {tab === 'customerProfile' && activeCustomer && (
+          <CustomerProfile
+            customer={activeCustomer}
+            settings={settings}
+            onBack={() => setTab('customers')}
+            onSaveOverride={saveCustomerOverride}
+            onRepeatJob={repeatJob}
+            onReview={onReview}
+          />
+        )}
+        {/* The customer was deleted out from under the profile — most
+            likely their last job was removed. Fall back rather than
+            rendering a blank screen with no way out. */}
+        {tab === 'customerProfile' && !activeCustomer && (
+          <Customers customers={customers} onOpen={openCustomer} />
+        )}
         {tab === 'expenses' && <Expenses expenses={expenses} setExpenses={setExpenses} toast={toast} />}
         {tab === 'payouts' && <Payouts jobs={jobs} settings={settings} />}
         {tab === 'settings' && (
@@ -379,18 +468,37 @@ export function App() {
       </div>
 
       <div className="bottom-nav">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            className={`nav-btn${tab === t.id ? ' active' : ''}`}
-            data-id={t.id}
-            onClick={() => { setTab(t.id); haptic(8); }}
-          >
-            <div className="ico">{t.ico}</div>
-            <div>{t.label}</div>
-          </button>
-        ))}
+        {TABS.map((t) => {
+          const active = t.id === 'more'
+            ? moreOpen || MORE_TABS.includes(tab)
+            // The profile is reached from the directory, so it keeps the
+            // People tab lit rather than leaving nothing selected.
+            : tab === t.id || (t.id === 'customers' && tab === 'customerProfile');
+          return (
+            <button
+              key={t.id}
+              className={`nav-btn${active ? ' active' : ''}${t.id === 'add' ? ' nav-log' : ''}`}
+              data-id={t.id}
+              onClick={() => {
+                haptic(8);
+                if (t.id === 'more') setMoreOpen(true);
+                else setTab(t.id as TabId);
+              }}
+            >
+              <div className="nav-ico">{t.ico}</div>
+              <div>{t.label}</div>
+            </button>
+          );
+        })}
       </div>
+
+      {moreOpen && (
+        <MoreSheet
+          onClose={() => setMoreOpen(false)}
+          onPick={setTab}
+          showFinancials={(settings.userRole || 'owner') !== 'tech'}
+        />
+      )}
 
       <ToastHost toasts={toasts} />
     </div>

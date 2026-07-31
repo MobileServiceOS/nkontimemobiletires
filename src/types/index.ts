@@ -213,10 +213,82 @@ export interface PricingResult {
 
 export type DecisionType = 'take' | 'low' | 'missing' | 'distance' | 'strong' | 'estimate' | 'loss';
 
+/**
+ * The operator-editable half of a customer — the facts that cannot be
+ * derived from job history. Stored in `nk_customers`, keyed by the same
+ * id the derivation produces.
+ *
+ * Everything else about a customer (totals, visit count, usual vehicle,
+ * usual size) is computed from jobs, so it can never fall out of sync
+ * with what was actually logged.
+ */
+export interface CustomerOverride {
+  id: string;
+  /** Overrides the name taken from the most recent job. */
+  name?: string;
+  companyName?: string;
+  email?: string;
+  addressLine?: string;
+  /** Free-text operator note. */
+  note?: string;
+  tags?: string[];
+  /** Access details worth having before arriving. */
+  gateCode?: string;
+  apartmentNumber?: string;
+  wheelLockKeyLocation?: string;
+  tpmsNotes?: string;
+  preferredPaymentMethod?: string;
+  vehicleMakeModel?: string;
+  updatedAt?: number;
+}
+
+/** A customer, assembled from their jobs plus any stored overrides. */
+export interface Customer {
+  /** `p_<11-digit phone>` when a valid phone exists, else `n_<name slug>`. */
+  id: string;
+  name: string;
+  phone: string;
+  /** Formatted for display, e.g. "(954) 270-5974". */
+  phoneDisplay: string;
+  companyName?: string;
+  email?: string;
+  addressLine?: string;
+  note?: string;
+  tags: string[];
+  gateCode?: string;
+  apartmentNumber?: string;
+  wheelLockKeyLocation?: string;
+  tpmsNotes?: string;
+  preferredPaymentMethod?: string;
+
+  jobCount: number;
+  lifetimeRevenue: number;
+  lifetimeProfit: number;
+  /** ISO dates, YYYY-MM-DD. */
+  firstJobAt: string;
+  lastJobAt: string;
+  /** Days since the last job; Infinity when there are none. */
+  daysSinceLastJob: number;
+  /** Averaged gap between visits, or null with fewer than two jobs. */
+  avgDaysBetweenJobs: number | null;
+
+  usualCity: string | null;
+  usualService: string | null;
+  usualTireSize: string | null;
+  usualVehicleType: string | null;
+  vehicleMakeModel?: string;
+
+  vipTier: 'Standard' | 'Gold' | 'Platinum';
+  status: 'Active' | 'Inactive';
+  /** This customer's jobs, newest first. */
+  jobs: Job[];
+}
+
 export type ToastKind = 'ok' | 'err' | 'info';
 export type Toast = (msg: string, kind?: ToastKind) => void;
 
 export type TabId =
-  | 'dashboard' | 'add' | 'history' | 'inventory' | 'expenses' | 'payouts' | 'settings';
+  | 'dashboard' | 'add' | 'history' | 'inventory' | 'customers' | 'customerProfile'
+  | 'insights' | 'expenses' | 'payouts' | 'settings';
 
 export type SyncStatus = 'local' | 'syncing' | 'connected';
