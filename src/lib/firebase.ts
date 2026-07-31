@@ -128,12 +128,19 @@ export async function fbReadAll(
  * Subscribe to a collection, coalescing bursts into one callback per
  * 250ms. Firestore fires a snapshot per document on the initial load of a
  * large collection; without this the whole tree re-rendered dozens of
- * times on every app open. Snapshot errors are logged, not propagated, so
- * a permissions blip leaves the local state intact.
+ * times on every app open.
+ *
+ * Snapshot errors never reach the data callback — local state is kept
+ * intact, because a permissions blip must not blank the operator's jobs.
+ * But the listener DOES report the failure through `onError`, so a caller
+ * tracking readiness can tell "settled, denied" apart from "still
+ * waiting". Without that distinction a collection the rules reject leaves
+ * a readiness counter hanging forever.
  */
 export function fbListen(
   target: CollectionReference<DocumentData> | null,
   cb: (docs: Record<string, unknown>[]) => void,
+  onError?: (e: unknown) => void,
 ): () => void {
   if (!target) { cb([]); return () => {}; }
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -150,7 +157,10 @@ export function fbListen(
         if (docs) cb(docs);
       }, 250);
     },
-    (e) => console.warn('fbListen error (keeping local state):', e),
+    (e) => {
+      console.warn('fbListen error (keeping local state):', e);
+      onError?.(e);
+    },
   );
   return () => {
     if (timer) { clearTimeout(timer); timer = null; }

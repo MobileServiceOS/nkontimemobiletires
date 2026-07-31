@@ -26,6 +26,7 @@ import { DEFAULT_SETTINGS, EMPTY_JOB } from '@/config/defaults';
 import { NK_SEED_INVENTORY, NK_SEED_KEY } from '@/config/seedInventory';
 import { deriveCustomers } from '@/lib/customers';
 import { TODAY, haptic } from '@/lib/format';
+import { createSyncTracker } from '@/lib/syncState';
 import {
   auth, custCol, db, docRef, expCol, fbBatch, fbDel, fbListen, fbSet, hydrateJobDoc,
   hydrateSettingsDoc, invCol, isLocalUser, jobCol, settingDoc, type BatchOp,
@@ -71,6 +72,9 @@ const TABS: { id: TabId | 'more'; label: string; ico: string }[] = [
 
 /** Tabs reached from More still light up its nav button. */
 const MORE_TABS: TabId[] = ['insights', 'expenses', 'payouts', 'settings'];
+
+/** Every listener that reports into the sync-readiness tracker. */
+const SYNC_SOURCES = ['jobs', 'inventory', 'expenses', 'customers', 'settings'] as const;
 
 /** How long after a local wipe to ignore incoming Firestore snapshots, so
  *  the server's copy of just-deleted data does not immediately restore it. */
@@ -176,35 +180,41 @@ export function App() {
     }
     setSyncStatus('syncing');
     const unsubs: (() => void)[] = [];
-    let received = 0;
-    // Five sources: jobs, inventory, expenses, customers, settings. "Live"
-    // only once all five have reported, so the badge never claims a
-    // partial sync.
-    const checkConnected = () => { received++; if (received >= 5) setSyncStatus('connected'); };
+
+    // Readiness settles on EITHER outcome — see lib/syncState for why
+    // counting only successes pinned the badge on "Sync" forever.
+    const tracker = createSyncTracker(SYNC_SOURCES, (failures) => {
+      if (failures.length > 0) {
+        console.warn(
+          `[sync] connected, but these collections were not readable: ${failures.join(', ')}. `
+          + 'Check the Firestore rules for them.',
+        );
+      }
+      setSyncStatus('connected');
+    });
+    const settle = (name: string, err?: unknown) => tracker.settle(name, err);
 
     const recentlyWiped = () => Date.now() - (Number(load(WIPE_KEY, 0)) || 0) < WIPE_GRACE_MS;
 
     unsubs.push(fbListen(jobCol(), (docs) => {
-      if (recentlyWiped()) { checkConnected(); return; }
-      setJobs(docs.map(hydrateJobDoc).map(sanitizeJob));
-      checkConnected();
-    }));
+      if (!recentlyWiped()) setJobs(docs.map(hydrateJobDoc).map(sanitizeJob));
+      settle('jobs');
+    }, (e) => settle('jobs', e)));
 
     unsubs.push(fbListen(invCol(), (docs) => {
-      if (recentlyWiped()) { checkConnected(); return; }
-      setInventory(docs.map(sanitizeInvItem));
-      checkConnected();
-    }));
+      if (!recentlyWiped()) setInventory(docs.map(sanitizeInvItem));
+      settle('inventory');
+    }, (e) => settle('inventory', e)));
 
     unsubs.push(fbListen(expCol(), (docs) => {
       setExpenses(docs as unknown as Expense[]);
-      checkConnected();
-    }));
+      settle('expenses');
+    }, (e) => settle('expenses', e)));
 
     unsubs.push(fbListen(custCol(), (docs) => {
       setCustomerOverrides(docs as unknown as CustomerOverride[]);
-      checkConnected();
-    }));
+      settle('customers');
+    }, (e) => settle('customers', e)));
 
     const sDoc = settingDoc();
     if (sDoc) {
@@ -217,10 +227,12 @@ export function App() {
             // missing fields that must keep their local/default values.
             setSettings((p) => ({ ...p, ...h }));
           }
-          checkConnected();
+          settle('settings');
         },
-        (e) => console.warn('settings sync:', e),
+        (e) => { console.warn('settings sync:', e); settle('settings', e); },
       ));
+    } else {
+      settle('settings');
     }
 
     return () => unsubs.forEach((u) => { try { u(); } catch { /* already torn down */ } });
