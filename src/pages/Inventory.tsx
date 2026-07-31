@@ -6,6 +6,11 @@
 //  and how an operator searches for one. R17s sit together, so the list
 //  does too.
 //
+//  Above the list sits the intelligence panel ported from Mobile Service
+//  OS — what to reorder, what is dead cash, what is moving. Below it, two
+//  filter rows: health/rim facets, and the smart chips that read the
+//  brand/model/notes text already on each row.
+//
 //  Deleting is two-stage. On a row with stock, the trash button sets qty
 //  to 0 (out of stock) and keeps the row; a second press on the now-empty
 //  row removes it. A single tap cannot destroy a size's history, and a
@@ -14,20 +19,36 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { BulkUploadModal } from '@/components/BulkUploadModal';
-import { haptic, money, uid } from '@/lib/format';
+import { InventoryIntelPanel } from '@/components/inventory/InventoryIntelPanel';
+import { ReserveSheet } from '@/components/inventory/ReserveSheet';
+import { TODAY, haptic, money, uid } from '@/lib/format';
+import { consolidateInventoryBySize } from '@/lib/inventoryConsolidate';
 import { invDedupeKey } from '@/lib/inventoryBulk';
+import { SMART_CHIPS, matchesSmartChip, type SmartChip } from '@/lib/inventoryFilters';
+import {
+  HEALTH_LABELS, categorizeInventoryHealth, inventoryHealthCounts,
+  type InventoryHealthBucket,
+} from '@/lib/inventoryHealth';
+import {
+  computeInventoryIntel, computeSizeDemand, type DemandWindow,
+} from '@/lib/inventoryIntel';
+import { addReservation, availableQty, removeReservation, reservedQty } from '@/lib/inventoryReservations';
+import { addStockForSize } from '@/lib/inventoryRestock';
 import { sanitizeInvItem } from '@/lib/sanitize';
 import { load, persist } from '@/lib/storage';
 import { normalizeTireSize, rimOf } from '@/lib/tireSize';
-import type { InventoryItem, Toast } from '@/types';
+import type { InventoryItem, Job, Toast } from '@/types';
 
 interface Props {
   inventory: InventoryItem[];
   setInventory: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
+  /** Job history drives the demand signal behind reorder / dead stock. */
+  jobs: Job[];
   toast?: Toast;
 }
 
 const COMPACT_KEY = 'nk_inv_compact';
+const WINDOW_KEY = 'nk_inv_demand_window';
 
 const inp: CSSProperties = {
   width: '100%', border: '1px solid var(--border)', background: 'var(--s3)',
@@ -59,7 +80,14 @@ const tag = (bg: string, color: string): CSSProperties => ({
   color, fontWeight: 800, letterSpacing: '.5px',
 });
 
-export function Inventory({ inventory, setInventory, toast }: Props) {
+const HEALTH_COLOR: Record<InventoryHealthBucket, string> = {
+  critical: 'var(--red)',
+  low: '#f59e0b',
+  healthy: 'var(--green)',
+  dead: '#a855f7',
+};
+
+export function Inventory({ inventory, setInventory, jobs, toast }: Props) {
   const [size, setSize] = useState('');
   const [brand, setBrand] = useState('');
   const [condition, setCondition] = useState('New');
@@ -70,15 +98,32 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
   const [compact, setCompact] = useState<boolean>(() => load(COMPACT_KEY, false));
   const [bulkOpen, setBulkOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  /** 'all' | 'in' | 'out' | a rim tag such as 'R17'. */
+  /** 'all' | 'in' | 'out' | a health bucket | a rim tag such as 'R17'. */
   const [stockFilter, setStockFilter] = useState('all');
+  const [smartChips, setSmartChips] = useState<SmartChip[]>([]);
+  const [demandWindow, setDemandWindow] = useState<DemandWindow>(() => load(WINDOW_KEY, 30 as DemandWindow));
+  const [reserveTarget, setReserveTarget] = useState<string | null>(null);
 
   useEffect(() => persist(COMPACT_KEY, compact), [compact]);
+  useEffect(() => persist(WINDOW_KEY, demandWindow), [demandWindow]);
+
+  const today = TODAY();
 
   const totalUnits = inventory.reduce((t, i) => t + Number(i.qty || 0), 0);
   const totalValue = inventory.reduce((t, i) => t + Number(i.qty || 0) * Number(i.cost || 0), 0);
+  const totalHeld = inventory.reduce((t, i) => t + reservedQty(i), 0);
   const outOfStock = inventory.filter((i) => Number(i.qty || 0) <= 0).length;
   const inStockCount = inventory.length - outOfStock;
+
+  const health = useMemo(
+    () => inventoryHealthCounts(inventory, jobs, today),
+    [inventory, jobs, today],
+  );
+
+  const intel = useMemo(() => {
+    const demand = computeSizeDemand(jobs, { windowDays: demandWindow });
+    return computeInventoryIntel(inventory, demand);
+  }, [inventory, jobs, demandWindow]);
 
   const rimFacets = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -123,6 +168,10 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
     ));
   };
 
+  const setReorderPoint = (id: string, value: number) => {
+    setInventory((prev) => prev.map((i) => (i.id === id ? { ...i, reorderPoint: Math.max(0, value) } : i)));
+  };
+
   const del = (id: string) => {
     const item = (Array.isArray(inventory) ? inventory : []).find((i) => i.id === id);
     if (item && Number(item.qty || 0) > 0) {
@@ -135,23 +184,65 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
     setInventory((prev) => (Array.isArray(prev) ? prev : []).filter((i) => i.id !== id));
   };
 
+  const restock = (forSize: string) => {
+    const raw = prompt(`How many ${forSize} arrived?`, '4');
+    if (raw === null) return;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) { toast?.('Enter a quantity', 'err'); return; }
+    setInventory((prev) => addStockForSize(prev, forSize, n));
+    haptic(12);
+    toast?.(`Added ${n} × ${forSize}`, 'ok');
+  };
+
+  const consolidate = () => {
+    const { next, mergedCount, sizesAffected } = consolidateInventoryBySize(inventory);
+    if (mergedCount === 0) { toast?.('No duplicate rows to merge', 'info'); return; }
+    if (!confirm(`Merge ${mergedCount} duplicate row${mergedCount === 1 ? '' : 's'} across ${sizesAffected} size${sizesAffected === 1 ? '' : 's'}? Quantities are combined, nothing is lost.`)) return;
+    setInventory(next);
+    haptic(15);
+    toast?.(`Merged ${mergedCount} row${mergedCount === 1 ? '' : 's'}`, 'ok');
+  };
+
+  const reserveItem = reserveTarget ? inventory.find((i) => i.id === reserveTarget) ?? null : null;
+
+  const doReserve = (n: number, label: string) => {
+    if (!reserveTarget) return;
+    setInventory((prev) => prev.map((i) => (i.id === reserveTarget ? addReservation(i, n, label) : i)));
+    haptic(10);
+    toast?.(`Held ${n}`, 'ok');
+  };
+
+  const doRelease = (reservationId: string) => {
+    if (!reserveTarget) return;
+    setInventory((prev) => prev.map((i) => (i.id === reserveTarget ? removeReservation(i, reservationId) : i)));
+    toast?.('Hold released', 'info');
+  };
+
   const filtered = useMemo(() => inventory
     .filter((i) => {
       if (stockFilter === 'in' && Number(i.qty || 0) <= 0) return false;
       if (stockFilter === 'out' && Number(i.qty || 0) > 0) return false;
       if (stockFilter.startsWith('R') && rimOf(i.size) !== stockFilter) return false;
+      if (stockFilter.startsWith('h:')) {
+        const want = stockFilter.slice(2) as InventoryHealthBucket;
+        if (categorizeInventoryHealth(i, jobs, today) !== want) return false;
+      }
+      // Smart chips are OR'd — picking Truck and SUV widens the list
+      // rather than demanding a row be both.
+      if (smartChips.length && !smartChips.some((c) => matchesSmartChip(i, c))) return false;
       if (!filter.trim()) return true;
       const q = filter.toLowerCase();
       return (i.size || '').toLowerCase().includes(q)
         || (i.brand || '').toLowerCase().includes(q)
-        || (i.location || '').toLowerCase().includes(q);
+        || (i.location || '').toLowerCase().includes(q)
+        || (i.notes || '').toLowerCase().includes(q);
     })
     .sort((a, b) => {
       const ar = Number((rimOf(a.size) || 'R0').slice(1)) || 0;
       const br = Number((rimOf(b.size) || 'R0').slice(1)) || 0;
       if (ar !== br) return ar - br;
       return (a.size || '').localeCompare(b.size || '');
-    }), [inventory, stockFilter, filter]);
+    }), [inventory, stockFilter, filter, smartChips, jobs, today]);
 
   /** Filtered rows chunked into [rim, items] sections. The list is already
    *  sorted by rim, so a single pass is enough. */
@@ -171,6 +262,8 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
     { k: 'all', l: 'All', c: inventory.length },
     { k: 'in', l: 'In stock', c: inStockCount },
     { k: 'out', l: 'Out', c: outOfStock },
+    { k: 'h:low', l: HEALTH_LABELS.low, c: health.low },
+    { k: 'h:dead', l: HEALTH_LABELS.dead, c: health.dead },
     ...rimFacets.map(([r, c]) => ({ k: r, l: r, c })),
   ];
 
@@ -186,6 +279,7 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
+            <button className="btn sm" onClick={consolidate} title="Merge duplicate rows of the same size">⇢⇠ Merge</button>
             <button className="btn sm" onClick={() => setBulkOpen(true)}>📤 Bulk</button>
             <button className="btn primary sm press-scale" onClick={() => setAddOpen(!addOpen)} style={{ fontWeight: 700 }}>
               {addOpen ? '✕ Close' : '+ Add'}
@@ -193,16 +287,24 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
           </div>
         </div>
 
+        <InventoryIntelPanel
+          intel={intel}
+          window={demandWindow}
+          onWindow={setDemandWindow}
+          onViewAll={(bucket) => setStockFilter(bucket === 'low' ? 'h:low' : 'h:dead')}
+          onRestock={restock}
+        />
+
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
           <div style={kpiBox}>
             <div style={kpiLabel}>Total Units</div>
             <div style={{ ...kpiNum, color: 'var(--t1)' }}>{totalUnits}</div>
-            <div style={kpiSub}>{totalValue > 0 ? `Value: ${money(totalValue)}` : ' '}</div>
+            <div style={kpiSub}>{totalValue > 0 ? `Value: ${money(totalValue)}` : ' '}</div>
           </div>
           <div style={kpiBox}>
             <div style={kpiLabel}>In Stock</div>
             <div style={{ ...kpiNum, color: inStockCount > 0 ? 'var(--green)' : 'var(--t2)' }}>{inStockCount}</div>
-            <div style={kpiSub}>sizes available</div>
+            <div style={kpiSub}>{totalHeld > 0 ? `${totalHeld} held` : 'sizes available'}</div>
           </div>
           <div style={kpiBox}>
             <div style={kpiLabel}>Out of Stock</div>
@@ -210,9 +312,9 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
             <div style={kpiSub}>needs restock</div>
           </div>
           <div style={kpiBox}>
-            <div style={kpiLabel}>Sizes</div>
-            <div style={{ ...kpiNum, color: 'var(--t1)' }}>{inventory.length}</div>
-            <div style={kpiSub}>unique entries</div>
+            <div style={kpiLabel}>Dead Sizes</div>
+            <div style={{ ...kpiNum, color: health.dead > 0 ? '#a855f7' : 'var(--t2)' }}>{health.dead}</div>
+            <div style={kpiSub}>no demand 90d</div>
           </div>
         </div>
 
@@ -261,9 +363,10 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
             type="search"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Search by size, brand or location…"
+            placeholder="Search by size, brand, location or notes…"
             style={inp}
           />
+
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 2, margin: '0 -2px' }}>
             {facets.map((f) => (
               <button
@@ -277,6 +380,22 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
               </button>
             ))}
           </div>
+
+          {/* Smart chips read the text already on each row — no new fields. */}
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: 2, margin: '0 -2px' }}>
+            {SMART_CHIPS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`chip sm${smartChips.includes(c) ? ' active' : ''}`}
+                onClick={() => setSmartChips((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]))}
+                style={{ flexShrink: 0 }}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: 'var(--t3)' }}>
             <div>{filtered.length} {filtered.length === 1 ? 'result' : 'results'}</div>
             <button className="btn sm" style={{ padding: '4px 10px', fontSize: 11 }} onClick={() => setCompact(!compact)}>
@@ -306,7 +425,9 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
                 {items.map((i, idx) => {
                   const oos = Number(i.qty || 0) <= 0;
                   const isUsed = !!i.condition && i.condition.toLowerCase() === 'used';
-                  const isLow = !oos && Number(i.qty || 0) === 1;
+                  const bucket = categorizeInventoryHealth(i, jobs, today);
+                  const held = reservedQty(i);
+                  const free = availableQty(i);
                   return (
                     <div
                       key={i.id}
@@ -317,12 +438,11 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
                         background: oos ? 'rgba(239,68,68,.025)' : 'transparent',
                       }}
                     >
-                      {/* Stock-level spine: red out, amber last one, green healthy. */}
+                      {/* Health spine: red out, amber low, purple dead, green healthy. */}
                       <div
                         style={{
                           width: 3, alignSelf: 'stretch', borderRadius: 2,
-                          background: oos ? 'var(--red)' : isLow ? '#f59e0b' : 'var(--green)',
-                          flexShrink: 0, minHeight: 38,
+                          background: HEALTH_COLOR[bucket], flexShrink: 0, minHeight: 38,
                         }}
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -333,17 +453,44 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
                           {isUsed
                             ? <span style={{ ...tag('var(--s3)', 'var(--t3)'), fontWeight: 700 }}>USED</span>
                             : <span style={{ ...tag('rgba(34,197,94,.12)', 'var(--green)'), fontWeight: 700 }}>NEW</span>}
-                          {oos
-                            ? <span style={tag('rgba(239,68,68,.15)', 'var(--red)')}>OUT</span>
-                            : isLow
-                              ? <span style={tag('rgba(245,158,11,.15)', '#f59e0b')}>LOW</span>
-                              : null}
+                          {bucket === 'critical' && <span style={tag('rgba(239,68,68,.15)', 'var(--red)')}>OUT</span>}
+                          {bucket === 'low' && <span style={tag('rgba(245,158,11,.15)', '#f59e0b')}>LOW</span>}
+                          {bucket === 'dead' && <span style={tag('rgba(168,85,247,.15)', '#a855f7')}>DEAD</span>}
+                          {held > 0 && <span style={tag('rgba(79,142,247,.15)', 'var(--blue)')}>{held} HELD</span>}
                         </div>
-                        {!compact && (i.brand || i.cost || i.location) && (
+                        {!compact && (i.brand || i.cost || i.location || held > 0) && (
                           <div style={{ fontSize: 11, color: 'var(--t3)', marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                             {i.brand && <span style={{ color: 'var(--t2)', fontWeight: 600 }}>{i.brand}</span>}
                             {!!i.cost && <span style={{ fontFamily: '"IBM Plex Mono",monospace' }}>{money(i.cost)}/ea</span>}
                             {i.location && <span>📍 {i.location}</span>}
+                            {held > 0 && <span style={{ color: 'var(--blue)' }}>{free} free</span>}
+                          </div>
+                        )}
+                        {!compact && (
+                          <div style={{ fontSize: 10, color: 'var(--t3)', marginTop: 4, display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => setReserveTarget(i.id)}
+                              style={{ background: 'none', border: 'none', color: 'var(--blue)', fontSize: 10, fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                            >
+                              Hold…
+                            </button>
+                            <span>·</span>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              Reorder at
+                              <input
+                                type="number"
+                                min="0"
+                                inputMode="numeric"
+                                value={i.reorderPoint ?? 1}
+                                onChange={(e) => setReorderPoint(i.id, Number(e.target.value))}
+                                style={{
+                                  width: 38, background: 'var(--s3)', border: '1px solid var(--border)',
+                                  borderRadius: 5, color: 'var(--t2)', fontSize: 10, padding: '1px 4px',
+                                  fontFamily: '"IBM Plex Mono",monospace', textAlign: 'center',
+                                }}
+                              />
+                            </label>
                           </div>
                         )}
                       </div>
@@ -355,7 +502,7 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
                         >
                           −
                         </button>
-                        <div style={{ minWidth: 36, textAlign: 'center', fontFamily: '"IBM Plex Mono",monospace', fontSize: 16, fontWeight: 800, color: oos ? 'var(--red)' : isLow ? '#f59e0b' : 'var(--t1)' }}>
+                        <div style={{ minWidth: 36, textAlign: 'center', fontFamily: '"IBM Plex Mono",monospace', fontSize: 16, fontWeight: 800, color: HEALTH_COLOR[bucket] }}>
                           {i.qty}
                         </div>
                         <button
@@ -386,6 +533,13 @@ export function Inventory({ inventory, setInventory, toast }: Props) {
           inventory={inventory}
           setInventory={setInventory}
           toast={toast}
+        />
+
+        <ReserveSheet
+          item={reserveItem}
+          onClose={() => setReserveTarget(null)}
+          onReserve={doReserve}
+          onRelease={doRelease}
         />
       </div>
     </div>

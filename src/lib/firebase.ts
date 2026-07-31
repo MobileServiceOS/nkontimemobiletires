@@ -54,6 +54,9 @@ export const COL = {
   inventory: 'nk_inventory',
   expenses: 'nk_expenses',
   settings: 'nk_settings',
+  /** Operator-entered customer detail only — notes, tags, gate codes.
+   *  Totals and visit history are derived from jobs (see lib/customers). */
+  customers: 'nk_customers',
 } as const;
 
 const col = (name: string): CollectionReference<DocumentData> | null =>
@@ -62,6 +65,7 @@ const col = (name: string): CollectionReference<DocumentData> | null =>
 export const jobCol = () => col(COL.jobs);
 export const invCol = () => col(COL.inventory);
 export const expCol = () => col(COL.expenses);
+export const custCol = () => col(COL.customers);
 export const settingDoc = (): DocumentReference<DocumentData> | null =>
   _db ? doc(_db, COL.settings, 'main') : null;
 

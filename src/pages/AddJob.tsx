@@ -12,9 +12,11 @@
 //  tires back (see lib/inventoryPlan).
 // ═══════════════════════════════════════════════════════════════════
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { CityInput } from '@/components/CityInput';
+import { CustomerLookupCard } from '@/components/customers/CustomerLookupCard';
 import { QuickQuote, type PriceMode } from '@/components/QuickQuote';
+import { lookupCustomerByPhone } from '@/lib/customers';
 import { DEFAULT_INSTALL_FLAT_TIER, EMPTY_JOB } from '@/config/defaults';
 import {
   FLAGS, PAYMENT_OPTIONS, SERVICE_OPTIONS, SOURCE_QUICK, STATUS_OPTIONS, VEHICLE_TYPES,
@@ -24,7 +26,7 @@ import { planInventoryDeduction } from '@/lib/inventoryPlan';
 import { calculateJobPricing, isCustomerSuppliedInstall, isTireMaterialService } from '@/lib/pricing';
 import { sanitizeJob } from '@/lib/sanitize';
 import { normalizeTireSize } from '@/lib/tireSize';
-import type { InventoryItem, Job, JobForm, Settings, Toast } from '@/types';
+import type { Customer, InventoryItem, Job, JobForm, Settings, Toast } from '@/types';
 
 interface Props {
   form: JobForm;
@@ -33,6 +35,8 @@ interface Props {
   settings: Settings;
   recentSizes: string[];
   inventory: InventoryItem[];
+  customers: Customer[];
+  onOpenCustomer: (id: string) => void;
   toast?: Toast;
 }
 
@@ -49,10 +53,33 @@ const lbl: CSSProperties = {
 
 const TIRE_SOURCES = ['Inventory', 'Bought for this job', 'Customer supplied'] as const;
 
-export function AddJob({ form, setForm, onSave, settings, recentSizes, inventory, toast }: Props) {
+export function AddJob({
+  form, setForm, onSave, settings, recentSizes, inventory, customers, onOpenCustomer, toast,
+}: Props) {
   const [priceMode, setPriceMode] = useState<PriceMode>('suggested');
   const change = (k: string, v: unknown) => setForm((p) => ({ ...p, [k]: v }));
   const calc = calculateJobPricing(form, settings);
+
+  // Matches only on a complete, valid number — a partial one would flash
+  // an unrelated customer's details mid-type.
+  const knownCustomer = useMemo(
+    () => lookupCustomerByPhone(customers, String(form.customerPhone || '')),
+    [customers, form.customerPhone],
+  );
+
+  /** Fill the form from history. Explicit, never automatic — the same
+   *  customer may be at a different address on a different vehicle. */
+  const applyCustomer = (c: Customer) => {
+    setForm((p) => ({
+      ...p,
+      customerName: c.name,
+      area: c.usualCity || p.area,
+      tireSize: p.tireSize || c.usualTireSize || '',
+      vehicleType: c.usualVehicleType || p.vehicleType,
+      payment: c.preferredPaymentMethod || p.payment,
+    }));
+    toast?.(`Filled from ${c.name}'s history`, 'ok');
+  };
 
   const finalPrice =
     priceMode === 'custom' ? Number(form.revenue || 0)
@@ -171,6 +198,7 @@ export function AddJob({ form, setForm, onSave, settings, recentSizes, inventory
           <div>
             <label style={lbl}>Customer phone (optional)</label>
             <input type="tel" inputMode="tel" value={form.customerPhone || ''} onChange={(e) => change('customerPhone', e.target.value)} style={inp} />
+            <CustomerLookupCard customer={knownCustomer} onApply={applyCustomer} onOpenProfile={onOpenCustomer} />
           </div>
           <div>
             <label style={lbl}>Source</label>

@@ -21,8 +21,9 @@ import { BUSINESS } from '@/config/business';
 import { DEFAULT_SERVICE_PRICING } from '@/config/defaults';
 import { FLAGS, SERVICE_KEYS, VEHICLE_TYPES, shortService } from '@/config/services';
 import { TODAY, clamp, fmtTime, money, r2 } from '@/lib/format';
-import { isStatusCancelled, isStatusPaid, isStatusUncollected } from '@/lib/jobStatus';
+import { isStatusActive, isStatusCancelled, isStatusPaid, isStatusUncollected } from '@/lib/jobStatus';
 import { jobGrossProfit } from '@/lib/pricing';
+import { overdueSchedule, todaysSchedule, upcomingSchedule } from '@/lib/schedule';
 import { normalizeTireSize } from '@/lib/tireSize';
 import { useCountUp } from '@/lib/useCountUp';
 import { getWeekStart, nextFriday, weekLabel, weekSummary } from '@/lib/week';
@@ -36,6 +37,18 @@ interface Props {
   inventory: InventoryItem[];
   onStartJob: (draft: QuotableJob) => void;
 }
+
+const mono12: React.CSSProperties = {
+  fontFamily: '"IBM Plex Mono",monospace', fontSize: 12, fontWeight: 700, flexShrink: 0,
+};
+
+/** One booked-work row. The left rule colour carries the urgency. */
+const scheduleRow = (accent: string): React.CSSProperties => ({
+  display: 'flex', alignItems: 'center', gap: 10,
+  padding: '11px 13px', cursor: 'pointer',
+  borderBottom: '1px solid var(--border2)',
+  borderLeft: `3px solid ${accent}`,
+});
 
 const BLANK_QUOTE: QuotableJob = {
   service: 'Flat Tire Repair',
@@ -58,12 +71,21 @@ export function Dashboard({ jobs, settings, setTab, onRepeat, inventory, onStart
   const thisWeek = getWeekStart(today, wsd);
 
   const weekJobs = useMemo(() => safeJobs.filter((j) => getWeekStart(j.date, wsd) === thisWeek), [safeJobs, thisWeek, wsd]);
-  const todayJobs = useMemo(() => safeJobs.filter((j) => j.date === today), [safeJobs, today]);
+  const todayJobs = useMemo(
+    () => safeJobs.filter((j) => j.date === today && isStatusActive(j.status)),
+    [safeJobs, today],
+  );
 
-  // Earned = collected and not cancelled. Pending is tracked separately so
-  // the headline figure is money that actually arrived.
+  // Booked work, kept apart from the money. A scheduled job is not
+  // revenue until it has been done.
+  const todaySchedule = useMemo(() => todaysSchedule(safeJobs, today), [safeJobs, today]);
+  const upcoming = useMemo(() => upcomingSchedule(safeJobs, today).slice(0, 5), [safeJobs, today]);
+  const overdue = useMemo(() => overdueSchedule(safeJobs, today), [safeJobs, today]);
+
+  // Earned = collected, not cancelled, and actually done. Pending is
+  // tracked separately so the headline is money that arrived.
   const earnedJobs = useMemo(
-    () => weekJobs.filter((j) => !isStatusUncollected(j.status) && !isStatusCancelled(j.status)),
+    () => weekJobs.filter((j) => !isStatusUncollected(j.status) && isStatusActive(j.status)),
     [weekJobs],
   );
   const pendingWk = useMemo(() => weekJobs.filter((j) => isStatusUncollected(j.status)), [weekJobs]);
@@ -276,6 +298,64 @@ export function Dashboard({ jobs, settings, setTab, onRepeat, inventory, onStart
             </button>
           )}
         </div>
+
+        {/* ── Booked work ─────────────────────────────────────────── */}
+        {(todaySchedule.length > 0 || overdue.length > 0 || upcoming.length > 0) && (
+          <div className="card-anim" style={{ marginBottom: 14 }}>
+            <div className="section-label" style={{ marginTop: 0 }}>
+              {todaySchedule.length > 0 ? "Today's schedule" : 'Booked'}
+            </div>
+            <div className="card" style={{ padding: 0 }}>
+              {/* A booking whose day has passed and was never closed out —
+                  the most actionable row on the screen, so it goes first. */}
+              {overdue.map((j) => (
+                <div key={j.id} style={scheduleRow('var(--red)')} onClick={() => onRepeat(j)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>
+                      {j.service}{j.customerName ? ` — ${j.customerName}` : ''}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--red)', marginTop: 2 }}>
+                      Overdue · booked {j.date}{j.startTime ? ` ${fmtTime(j.startTime)}` : ''}
+                    </div>
+                  </div>
+                  <span className="pill red">Chase</span>
+                </div>
+              ))}
+
+              {todaySchedule.map((j) => (
+                <div key={j.id} style={scheduleRow('var(--blue)')} onClick={() => onRepeat(j)}>
+                  <div style={{ minWidth: 58, fontFamily: '"IBM Plex Mono",monospace', fontSize: 12, fontWeight: 700, color: 'var(--blue)' }}>
+                    {j.startTime ? fmtTime(j.startTime) : '—'}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>
+                      {j.service}{j.customerName ? ` — ${j.customerName}` : ''}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--t3)', marginTop: 2 }}>
+                      {j.area}{j.tireSize ? ` · ${j.tireSize}` : ''}
+                    </div>
+                  </div>
+                  <span style={{ ...mono12, color: 'var(--t2)' }}>{money(j.revenue || 0)}</span>
+                </div>
+              ))}
+
+              {/* Future bookings — context, not today's work. */}
+              {upcoming.filter((j) => j.date > today).slice(0, 3).map((j) => (
+                <div key={j.id} style={scheduleRow('var(--border)')} onClick={() => onRepeat(j)}>
+                  <div style={{ minWidth: 58, fontSize: 11, color: 'var(--t3)', fontFamily: '"IBM Plex Mono",monospace' }}>
+                    {j.date.slice(5)}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, color: 'var(--t2)' }}>
+                      {j.service}{j.customerName ? ` — ${j.customerName}` : ''}
+                    </div>
+                  </div>
+                  <span style={{ ...mono12, color: 'var(--t3)' }}>{money(j.revenue || 0)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <CallCounter jobsToday={todayJobs.length} />
 

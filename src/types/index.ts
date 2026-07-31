@@ -10,6 +10,17 @@
 //  it is sanitized on save.
 // ═══════════════════════════════════════════════════════════════════
 
+/** Part of an item's qty earmarked for upcoming work. `availableQty` is
+ *  derived as qty − sum(reservations), so a reserved tire still shows in
+ *  stock but cannot be promised to a second customer. */
+export interface ReservedSlot {
+  id: string;
+  qty: number;
+  /** Free-text note — usually the customer or job it is held for. */
+  label?: string;
+  createdAt: string;
+}
+
 /** A tire size / condition line in the stock list. */
 export interface InventoryItem {
   id: string;
@@ -26,6 +37,11 @@ export interface InventoryItem {
   treadDepth: string;
   dotCode: string;
   createdAt: number;
+  /** Restock threshold — at or below this, the size is flagged to reorder.
+   *  Defaults to 1 when unset. */
+  reorderPoint?: number;
+  /** Qty held for upcoming work. Absent when nothing is reserved. */
+  reservations?: ReservedSlot[];
 }
 
 /** One step of an inventory draw-down recorded on a job, so deleting the
@@ -197,10 +213,85 @@ export interface PricingResult {
 
 export type DecisionType = 'take' | 'low' | 'missing' | 'distance' | 'strong' | 'estimate' | 'loss';
 
+/**
+ * The operator-editable half of a customer — the facts that cannot be
+ * derived from job history. Stored in `nk_customers`, keyed by the same
+ * id the derivation produces.
+ *
+ * Everything else about a customer (totals, visit count, usual vehicle,
+ * usual size) is computed from jobs, so it can never fall out of sync
+ * with what was actually logged.
+ */
+export interface CustomerOverride {
+  id: string;
+  /** Overrides the name taken from the most recent job. */
+  name?: string;
+  companyName?: string;
+  email?: string;
+  addressLine?: string;
+  /** Free-text operator note. */
+  note?: string;
+  tags?: string[];
+  /** Access details worth having before arriving. */
+  gateCode?: string;
+  apartmentNumber?: string;
+  wheelLockKeyLocation?: string;
+  tpmsNotes?: string;
+  preferredPaymentMethod?: string;
+  vehicleMakeModel?: string;
+  updatedAt?: number;
+}
+
+/** A customer, assembled from their jobs plus any stored overrides. */
+export interface Customer {
+  /** `p_<11-digit phone>` when a valid phone exists, else `n_<name slug>`. */
+  id: string;
+  name: string;
+  phone: string;
+  /** Formatted for display, e.g. "(954) 270-5974". */
+  phoneDisplay: string;
+  companyName?: string;
+  email?: string;
+  addressLine?: string;
+  note?: string;
+  tags: string[];
+  gateCode?: string;
+  apartmentNumber?: string;
+  wheelLockKeyLocation?: string;
+  tpmsNotes?: string;
+  preferredPaymentMethod?: string;
+
+  /** Completed work only — excludes bookings and cancellations. */
+  jobCount: number;
+  /** Bookings not yet worked. */
+  scheduledCount: number;
+  lifetimeRevenue: number;
+  lifetimeProfit: number;
+  /** ISO dates, YYYY-MM-DD. Empty when they have never been serviced. */
+  firstJobAt: string;
+  lastJobAt: string;
+  /** Days since the last job; Infinity when there are none. */
+  daysSinceLastJob: number;
+  /** Averaged gap between visits, or null with fewer than two jobs. */
+  avgDaysBetweenJobs: number | null;
+
+  usualCity: string | null;
+  usualService: string | null;
+  usualTireSize: string | null;
+  usualVehicleType: string | null;
+  vehicleMakeModel?: string;
+
+  vipTier: 'Standard' | 'Gold' | 'Platinum';
+  status: 'Active' | 'Inactive';
+  /** This customer's jobs, newest first. */
+  jobs: Job[];
+}
+
 export type ToastKind = 'ok' | 'err' | 'info';
 export type Toast = (msg: string, kind?: ToastKind) => void;
 
 export type TabId =
-  | 'dashboard' | 'add' | 'history' | 'inventory' | 'expenses' | 'payouts' | 'settings';
+  | 'dashboard' | 'add' | 'history' | 'inventory' | 'customers' | 'customerProfile'
+  | 'insights' | 'expenses' | 'payouts' | 'settings';
 
 export type SyncStatus = 'local' | 'syncing' | 'connected';
